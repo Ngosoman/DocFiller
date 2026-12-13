@@ -60,14 +60,15 @@ def _wait_for_server(port: int, timeout: float = 30.0) -> bool:
 def _configure_app() -> None:
     import app as app_module
 
-    resources = resource_dir()
     app_module.BASE_DIR = user_dir()
     app_module.UPLOAD_DIR = app_module.BASE_DIR / "uploads"
     app_module.SAVED_DIR = app_module.BASE_DIR / "saved"
     app_module.DATA_DIR = app_module.BASE_DIR / "data"
     app_module.SIGNATURE_FILE = app_module.DATA_DIR / "signature.json"
-    app_module.app.template_folder = str(resources / "templates")
-    app_module.app.static_folder = str(resources / "static")
+    if not getattr(sys, "frozen", False):
+        resources = resource_dir()
+        app_module.app.template_folder = str(resources / "templates")
+        app_module.app.static_folder = str(resources / "static")
     app_module._ensure_dirs()
 
 
