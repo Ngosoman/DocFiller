@@ -96,8 +96,22 @@ def detect_form_widgets(page, page_number):
     return fields
 
 
+def _context_left_of(words, x0, y0, y1):
+    """Text on the same line immediately left of x0 (labels are often split
+    into a separate block from the blank they describe)."""
+    same_line = [
+        w for w in words
+        if w[4].strip()
+        and abs(w[1] - y0) < 6
+        and w[2] <= x0 + 2
+    ]
+    same_line.sort(key=lambda w: w[0])
+    return " ".join(w[4] for w in same_line).strip()
+
+
 def detect_blank_lines(page, page_number):
     fields = []
+    words = page.get_text("words")
     for block in _line_blocks(page):
         for line in block["lines"]:
             line_text = "".join(span["text"] for span in line["spans"])
@@ -111,6 +125,8 @@ def detect_blank_lines(page, page_number):
                 if x1 - x0 < MIN_UNDERSCORE_WIDTH:
                     continue
                 context = line_text[: match.start()].strip()
+                if not context:
+                    context = _context_left_of(words, x0, y0, y1)
                 kind = "text"
                 if SIGNATURE_RE.search(context):
                     kind = "signature"
