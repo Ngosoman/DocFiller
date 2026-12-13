@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocFiller</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <h1>DocFiller</h1>
+    <span id="converter-status" class="status-pill">Checking converter...</span>
+  </header>
+
+  <main>
+    <section id="upload-view" class="card upload-card">
+      <h2>Open a document</h2>
+      <p>PDF, DOCX or DOC. Files stay on this computer.</p>
+      <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload a document">
+        <p><strong>Drag and drop</strong> a file here</p>
+        <p>or</p>
+        <button id="choose-file" type="button" class="primary">Choose a file</button>
+        <input id="file-input" type="file" accept=".pdf,.docx,.doc" hidden>
+      </div>
+      <p id="upload-message" class="message" role="status"></p>
+    </section>
+
+    <section id="editor-view" hidden>
+      <div class="toolbar card">
+        <div class="toolbar-group">
+          <span id="document-name" class="doc-name"></span>
+          <span id="field-count" class="muted"></span>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" data-add="text">Add text</button>
+          <button type="button" data-add="date">Add date</button>
+          <button type="button" data-add="tick">Add tick</button>
+          <button type="button" data-add="signature">Add signature</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="save-button" type="button" class="primary">Save PDF</button>
+          <button id="close-button" type="button">Open next document</button>
+        </div>
+      </div>
+      <p id="editor-message" class="message" role="status"></p>
+      <div id="pages" class="pages"></div>
+    </section>
+
+    <section id="saved-view" class="card" hidden>
+      <h2>Saved</h2>
+      <p id="saved-message"></p>
+      <p><a id="download-link" class="primary button-link" href="#">Download the PDF</a></p>
+      <button id="next-button" type="button">Open the next document</button>
+    </section>
+  </main>
+
+  <div id="signature-modal" class="modal" hidden>
+    <div class="modal-dialog card" role="dialog" aria-modal="true" aria-labelledby="signature-title">
+      <h2 id="signature-title">Your signature</h2>
+      <div class="tabs">
+        <button type="button" data-tab="draw" class="active">Draw</button>
+        <button type="button" data-tab="type">Type</button>
+        <button type="button" data-tab="upload">Upload image</button>
+      </div>
+      <div id="tab-draw" class="tab-panel">
+        <canvas id="signature-pad" width="520" height="180"></canvas>
+        <button id="clear-pad" type="button">Clear</button>
+      </div>
+      <div id="tab-type" class="tab-panel" hidden>
+        <input id="typed-signature" type="text" maxlength="200" placeholder="Type your name">
+      </div>
+      <div id="tab-upload" class="tab-panel" hidden>
+        <input id="signature-image" type="file" accept="image/png,image/jpeg">
+      </div>
+      <p id="signature-message" class="message" role="status"></p>
+      <div class="modal-actions">
+        <button id="delete-signature" type="button">Forget saved signature</button>
+        <button id="cancel-signature" type="button">Cancel</button>
+        <button id="use-signature" type="button" class="primary">Use signature</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
