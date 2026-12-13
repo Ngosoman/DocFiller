@@ -285,3 +285,328 @@ function startResize(handle, field) {
     window.addEventListener("pointerup", onUp);
   });
 }
+/* ---------- Add fields ---------- */
+
+const DEFAULT_SIZES = {
+  text: { width: 170, height: 22 },
+  date: { width: 120, height: 22 },
+  tick: { width: 18, height: 18 },
+  signature: { width: 190, height: 46 },
+};
+
+function setPlacing(kind) {
+  state.placing = state.placing === kind ? null : kind;
+  document.querySelectorAll("[data-add]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.add === state.placing);
+  });
+  document.querySelectorAll(".page-wrap").forEach((wrap) => {
+    wrap.classList.toggle("placing", Boolean(state.placing));
+  });
+  setMessage(
+    state.placing ? `Click on the page to place a ${kind} field. Press Esc to cancel.` : "",
+    true
+  );
+}
+
+function onPageClick(event, wrap, pageNumber) {
+  if (!state.placing) return;
+  if (event.target.closest(".field")) return;
+  const page = state.pages[pageNumber];
+  const rect = wrap.getBoundingClientRect();
+  const size = DEFAULT_SIZES[state.placing];
+  const x = ((event.clientX - rect.left) / rect.width) * page.width;
+  const y = ((event.clientY - rect.top) / rect.height) * page.height;
+  const field = {
+    id: `f${Date.now()}${Math.floor(Math.random() * 1000)}`,
+    page: pageNumber,
+    x: Math.min(Math.max(x, 0), page.width - size.width),
+    y: Math.min(Math.max(y, 0), page.height - size.height),
+    width: size.width,
+    height: size.height,
+    kind: state.placing,
+    label: "",
+    value: state.placing === "date" ? today() : state.placing === "tick" ? "tick" : "",
+    fontSize: 12,
+  };
+  if (field.kind === "signature") field.signature = state.signature;
+  state.fields.push(field);
+  setPlacing(null);
+  renderFields();
+  selectField(field.id);
+  if (field.kind === "signature") openSignature(field);
+  else if (field.kind !== "tick") openEditor(field);
+  else setMessage("Tick added.", true);
+}
+
+function openEditor(field) {
+  document.querySelectorAll(".field-editor").forEach((el) => el.remove());
+  const el = fieldElement(field.id);
+  if (!el) return;
+  const editor = document.createElement("div");
+  editor.className = "field-editor";
+  const input = document.createElement("input");
+  input.type = field.kind === "date" ? "date" : "text";
+  input.value = field.value || "";
+  input.addEventListener("click", (event) => event.stopPropagation());
+  input.addEventListener("input", () => {
+    field.value = input.value;
+    renderFieldValue(field, el.querySelector(".field-value"));
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === "Escape") editor.remove();
+  });
+  editor.appendChild(input);
+  el.appendChild(editor);
+  input.focus();
+}
+
+/* ---------- Signature ---------- */
+
+const pad = $("signature-pad");
+const padContext = pad.getContext("2d");
+
+function clearPad() {
+  padContext.clearRect(0, 0, pad.width, pad.height);
+  padContext.lineWidth = 2.4;
+  padContext.lineCap = "round";
+  padContext.strokeStyle = "#101820";
+}
+clearPad();
+
+function padPosition(event) {
+  const rect = pad.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * pad.width,
+    y: ((event.clientY - rect.top) / rect.height) * pad.height,
+  };
+}
+
+pad.addEventListener("pointerdown", (event) => {
+  state.drawing = true;
+  pad.setPointerCapture(event.pointerId);
+  const point = padPosition(event);
+  padContext.beginPath();
+  padContext.moveTo(point.x, point.y);
+});
+pad.addEventListener("pointermove", (event) => {
+  if (!state.drawing) return;
+  const point = padPosition(event);
+  padContext.lineTo(point.x, point.y);
+  padContext.stroke();
+});
+pad.addEventListener("pointerup", () => { state.drawing = false; });
+
+function openSignature(field) {
+  state.signatureTarget = field;
+  $("signature-message").textContent = "";
+  $("signature-modal").hidden = false;
+  $("typed-signature").value = state.signature.text || "";
+  const tab = state.signature.type === "typed"
+    ? "type"
+    : state.signature.type === "image"
+      ? "upload"
+      : "draw";
+  setSignatureTab(tab);
+}
+
+function closeSignature() {
+  $("signature-modal").hidden = true;
+  state.signatureTarget = null;
+}
+
+function setSignatureTab(tab) {
+  state.signatureTab = tab;
+  document.querySelectorAll("[data-tab]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.tab === tab);
+  });
+  $("tab-draw").hidden = tab !== "draw";
+  $("tab-type").hidden = tab !== "type";
+  $("tab-upload").hidden = tab !== "upload";
+}
+
+function padHasInk() {
+  const pixels = padContext.getImageData(0, 0, pad.width, pad.height).data;
+  for (let index = 3; index < pixels.length; index += 4) {
+    if (pixels[index] !== 0) return true;
+  }
+  return false;
+}
+
+function resizeImageDataUrl(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      const scale = Math.min(1, 700 / image.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    image.onerror = () => reject(new Error("That image could not be read."));
+    image.src = dataUrl;
+  });
+}
+
+async function useSignature() {
+  let record = null;
+  if (state.signatureTab === "draw") {
+    if (!padHasInk()) {
+      $("signature-message").textContent = "Draw your signature first.";
+      return;
+    }
+    record = { type: "drawn", data: pad.toDataURL("image/png") };
+  } else if (state.signatureTab === "type") {
+    const text = $("typed-signature").value.trim();
+    if (!text) {
+      $("signature-message").textContent = "Type your signature first.";
+      return;
+    }
+    record = { type: "typed", text };
+  } else {
+    if (!state.uploadedImageData) {
+      $("signature-message").textContent = "Choose an image first.";
+      return;
+    }
+    record = { type: "image", data: state.uploadedImageData };
+  }
+
+  try {
+    state.signature = await api("/api/signature", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(record),
+    });
+  } catch (error) {
+    $("signature-message").textContent = error.message;
+    return;
+  }
+
+  const field = state.signatureTarget;
+  if (field) {
+    field.signature = state.signature;
+    field.value = state.signature.type === "typed" ? state.signature.text : "";
+    renderFields();
+  }
+  closeSignature();
+  setMessage("Signature saved for next time.", true);
+}
+
+/* ---------- Save ---------- */
+
+async function saveDocument() {
+  $("save-button").disabled = true;
+  setMessage("Saving...");
+  try {
+    const data = await api(`/api/doc/${state.docId}/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: state.fields }),
+    });
+    $("saved-message").textContent =
+      `${data.filename} was saved in the saved folder. Earlier files were not overwritten.`;
+    $("download-link").href = data.downloadUrl;
+    $("download-link").setAttribute("download", data.filename);
+    show("saved");
+    setMessage("");
+  } catch (error) {
+    setMessage(error.message);
+  } finally {
+    $("save-button").disabled = false;
+  }
+}
+
+async function closeDocument() {
+  if (state.docId) {
+    await api(`/api/doc/${state.docId}/close`, { method: "POST" }).catch(() => {});
+  }
+  state.docId = null;
+  state.fields = [];
+  state.pages = [];
+  state.placing = null;
+  state.selected = null;
+  pagesEl.textContent = "";
+  $("file-input").value = "";
+  show("upload");
+  setUploadMessage("Ready for the next document.", true);
+}
+
+/* ---------- Events ---------- */
+
+$("choose-file").addEventListener("click", () => $("file-input").click());
+$("file-input").addEventListener("change", (event) => uploadFile(event.target.files[0]));
+
+const dropZone = $("drop-zone");
+dropZone.addEventListener("click", (event) => {
+  if (event.target.id !== "choose-file") $("file-input").click();
+});
+dropZone.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") $("file-input").click();
+});
+["dragenter", "dragover"].forEach((name) => dropZone.addEventListener(name, (event) => {
+  event.preventDefault();
+  dropZone.classList.add("dragging");
+}));
+["dragleave", "drop"].forEach((name) => dropZone.addEventListener(name, (event) => {
+  event.preventDefault();
+  dropZone.classList.remove("dragging");
+}));
+dropZone.addEventListener("drop", (event) => uploadFile(event.dataTransfer.files[0]));
+
+document.querySelectorAll("[data-add]").forEach((button) => {
+  button.addEventListener("click", () => setPlacing(button.dataset.add));
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    setPlacing(null);
+    document.querySelectorAll(".field-editor").forEach((el) => el.remove());
+  }
+});
+
+$("clear-pad").addEventListener("click", clearPad);
+document.querySelectorAll("[data-tab]").forEach((button) => {
+  button.addEventListener("click", () => setSignatureTab(button.dataset.tab));
+});
+$("cancel-signature").addEventListener("click", closeSignature);
+$("use-signature").addEventListener("click", useSignature);
+$("delete-signature").addEventListener("click", async () => {
+  await api("/api/signature", { method: "DELETE" }).catch(() => {});
+  state.signature = {};
+  state.uploadedImageData = null;
+  clearPad();
+  $("typed-signature").value = "";
+  $("signature-message").textContent = "Saved signature forgotten.";
+});
+$("signature-image").addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  if (!["image/png", "image/jpeg"].includes(file.type)) {
+    $("signature-message").textContent = "Use a PNG or JPEG image.";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      state.uploadedImageData = await resizeImageDataUrl(reader.result);
+      $("signature-message").textContent = "Image ready.";
+    } catch (error) {
+      $("signature-message").textContent = error.message;
+    }
+  };
+  reader.readAsDataURL(file);
+});
+
+$("save-button").addEventListener("click", saveDocument);
+$("close-button").addEventListener("click", closeDocument);
+$("next-button").addEventListener("click", closeDocument);
+
+api("/api/status").then((status) => {
+  const label = status.converter === "word"
+    ? "Word conversion ready"
+    : status.converter === "libreoffice"
+      ? "LibreOffice conversion ready"
+      : "PDF only: install Word or LibreOffice for DOC/DOCX";
+  $("converter-status").textContent = label;
+}).catch(() => {
+  $("converter-status").textContent = "Status unavailable";
+});
