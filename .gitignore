@@ -4,5 +4,8 @@ __pycache__/
 uploads/
 saved/
 data/signature.json
+build/
+dist/
+*.spec
 .DS_Store
 *.log

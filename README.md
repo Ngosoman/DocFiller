@@ -77,6 +77,27 @@ brew install --cask libreoffice
 | `static/app.js` | Editor: drag, resize, click-to-add, signature capture |
 | `static/style.css` | Styling |
 
+## Build a Windows app (.exe)
+
+The project is set up so this exact command works:
+
+```powershell
+.venv\Scripts\python.exe -m pip install pyinstaller pywebview
+.venv\Scripts\python.exe build_assets.py
+.venv\Scripts\pyinstaller.exe --onefile --windowed main.py
+```
+
+The app will be at `dist\DocFiller.exe` (named `main.exe` if you use the raw
+command above). Double-click it: a desktop window opens and the local server
+starts on 127.0.0.1:5000. `uploads`, `saved` and `data` folders are created
+next to the executable.
+
+`build_assets.py` embeds the HTML/CSS/JS into the exe. Re-run it whenever you
+change files in `templates/` or `static/`, then rebuild.
+
+If Windows SmartScreen warns about an unsigned app, choose **More info →
+Run anyway**.
+
 ## Troubleshooting
 
 - **"No Word converter found"**: install Microsoft Word (Windows) or LibreOffice. PDFs still work.
