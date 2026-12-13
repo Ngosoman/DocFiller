@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import sys
 import threading
 from pathlib import Path
 
@@ -17,6 +18,35 @@ import convert
 import detect
 import save as saver
 
+def _frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+if _frozen():
+    import tempfile
+
+    import embedded_assets
+
+    _ASSET_ROOT = Path(tempfile.mkdtemp(prefix="docfiller_assets_"))
+    (_ASSET_ROOT / "templates").mkdir(parents=True, exist_ok=True)
+    (_ASSET_ROOT / "static").mkdir(parents=True, exist_ok=True)
+    (_ASSET_ROOT / "templates" / "index.html").write_text(
+        embedded_assets.ASSETS["index.html"], encoding="utf-8"
+    )
+    (_ASSET_ROOT / "static" / "app.js").write_text(
+        embedded_assets.ASSETS["app.js"], encoding="utf-8"
+    )
+    (_ASSET_ROOT / "static" / "style.css").write_text(
+        embedded_assets.ASSETS["style.css"], encoding="utf-8"
+    )
+    app = Flask(
+        __name__,
+        template_folder=str(_ASSET_ROOT / "templates"),
+        static_folder=str(_ASSET_ROOT / "static"),
+    )
+else:
+    app = Flask(__name__)
+
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE_DIR / "uploads"
 SAVED_DIR = BASE_DIR / "saved"
@@ -26,7 +56,6 @@ ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc"}
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 RENDER_ZOOM = 2.0
 
-app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 app.config["JSON_SORT_KEYS"] = False
 
